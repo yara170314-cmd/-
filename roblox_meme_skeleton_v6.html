@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Roblox & Meme Skeleton AR v6 (60 FPS Optimized)</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+  body { background: #ffffff; color: #111827; display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 10px; }
+  header { width: 100%; max-width: 980px; display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border: 2px solid #e5e7eb; border-radius: 16px; margin-bottom: 10px; background: #f9fafb; flex-wrap: wrap; gap: 8px; }
+  .logo { font-weight: 800; font-size: 1.05rem; display: flex; align-items: center; gap: 6px; }
+  .badge { background: #16a34a; color: #fff; font-size: 0.7rem; padding: 3px 8px; border-radius: 999px; }
+  .controls-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+  button { cursor: pointer; border: none; border-radius: 10px; padding: 8px 11px; font-weight: 600; font-size: 0.8rem; touch-action: manipulation; }
+  button:active { transform: scale(0.97); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: #2563eb; color: #fff; }
+  .btn-dark { background: #111827; color: #fff; }
+  .btn-light { background: #e5e7eb; color: #111827; }
+  .btn-danger { background: #dc2626; color: #fff; }
+  .main-layout { width: 100%; max-width: 980px; display: grid; grid-template-columns: 1fr 310px; gap: 12px; }
+  @media (max-width: 820px) { .main-layout { grid-template-columns: 1fr; } }
+  .stage-card { background: #ffffff; border: 2px solid #e5e7eb; border-radius: 18px; padding: 10px; display: flex; flex-direction: column; align-items: center; }
+  .canvas-wrap { width: 100%; aspect-ratio: 3 / 4; max-height: 470px; background: #000; border: 2px solid #d1d5db; border-radius: 14px; overflow: hidden; position: relative; }
+  video { display: none; }
+  canvas { width: 100%; height: 100%; object-fit: cover; touch-action: none; display: block; }
+  .status-banner { position: absolute; top: 8px; left: 8px; right: 8px; background: rgba(17, 24, 39, 0.88); color: #fff; padding: 7px 10px; border-radius: 10px; font-size: 0.75rem; line-height: 1.3; z-index: 5; }
+  .status-banner.error { background: rgba(185, 28, 28, 0.94); }
+  .selector-section { width: 100%; margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
+  .selector-title { font-size: 0.72rem; font-weight: 700; color: #6b7280; text-transform: uppercase; text-align: center; }
+  .chip-row { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; }
+  .chip { padding: 6px 9px; border-radius: 999px; border: 2px solid #e5e7eb; background: #fff; font-size: 0.76rem; font-weight: 600; }
+  .chip.active { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+  .chip.acc-active { border-color: #059669; background: #ecfdf5; color: #047857; }
+  .chip.anim-active { border-color: #7c3aed; background: #f5f3ff; color: #6d28d9; }
+  .chip.bg-active { border-color: #ea580c; background: #fff7ed; color: #c2410c; }
+  .sidebar { background: #f9fafb; border: 2px solid #e5e7eb; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 9px; }
+  .sidebar h3 { font-size: 0.98rem; font-weight: 700; }
+  .field-group { display: flex; flex-direction: column; gap: 3px; }
+  .field-group label { font-size: 0.76rem; font-weight: 600; color: #4b5563; }
+  input { padding: 8px 10px; border: 2px solid #d1d5db; border-radius: 10px; font-size: 0.88rem; background: #fff; }
+  .room-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .participants-box { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 10px; min-height: 100px; max-height: 200px; overflow-y: auto; }
+  .participant-item { display: flex; justify-content: space-between; align-items: center; padding: 5px 4px; border-bottom: 1px solid #f3f4f6; font-size: 0.82rem; }
+  .mic-dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; display: inline-block; margin-right: 6px; }
+  .mic-dot.muted { background: #ef4444; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <span>ROBLOX & MEME SKELETON</span>
+    <span class="badge">v6 • БЕЗ ЛАГОВ</span>
+  </div>
+  <div class="controls-bar">
+    <button id="btnStartCam" class="btn-primary">Камера + Мик</button>
+    <button id="btnMicOnly" class="btn-light">Только Мик</button>
+    <button id="btnLockPos" class="btn-light">Позиция: По центру</button>
+    <button id="btnPhoto" class="btn-dark">Фото</button>
+  </div>
+</header>
+
+<div class="main-layout">
+  <div class="stage-card">
+    <div class="canvas-wrap">
+      <div id="statusBanner" class="status-banner">Оптимизировано для телефонов: лёгкая камера 320x240 + плавный 60 FPS рендер!</div>
+      <video id="videoEl" autoplay playsinline muted></video>
+      <canvas id="arCanvas" width="480" height="640"></canvas>
+    </div>
+
+    <div class="selector-section">
+      <div class="selector-title">Персонаж и тело</div>
+      <div class="chip-row" id="faceRow">
+        <button class="chip active" data-face="skeleton">Блюющий скелет 💀</button>
+        <button class="chip" data-face="man">Man Face</button>
+        <button class="chip" data-face="classic">Классика :)</button>
+        <button class="chip" data-face="winning">Winning Smile</button>
+        <button class="chip" data-face="chill">Chill Face</button>
+        <button class="chip" data-face="silly">Silly</button>
+      </div>
+
+      <div class="selector-title">Фон</div>
+      <div class="chip-row" id="bgRow">
+        <button class="chip bg-active" data-bg="fire">Чёрный + Огонь 🔥</button>
+        <button class="chip" data-bg="white">Белый фон</button>
+        <button class="chip" data-bg="camera">Видео с камеры</button>
+      </div>
+
+      <div class="selector-title">Анимация лица</div>
+      <div class="chip-row" id="animRow">
+        <button class="chip anim-active" data-anim="live">Живая (Камера / Голос)</button>
+        <button class="chip" data-anim="vomit">Реакция (Открыть рот!)</button>
+        <button class="chip" data-anim="talk">Авто-разговор</button>
+        <button class="chip" data-anim="shock">Шок</button>
+        <button class="chip" data-anim="vibing">Качает головой</button>
+      </div>
+
+      <div class="selector-title">Аксессуары</div>
+      <div class="chip-row" id="accRow">
+        <button class="chip acc-active" data-acc="none">Без ничего</button>
+        <button class="chip" data-acc="cap">Кепка</button>
+        <button class="chip" data-acc="crown">Корона</button>
+        <button class="chip" data-acc="glasses">MLG Очки</button>
+        <button class="chip" data-acc="headphones">Наушники</button>
+        <button class="chip" data-acc="horns">Рожки</button>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <h3>Онлайн-комната (до 10 чел.)</h3>
+    <div class="field-group">
+      <label for="nickInput">Твой никнейм</label>
+      <input id="nickInput" type="text" maxlength="16" value="SkeletonUser">
+    </div>
+    <div class="field-group">
+      <label for="passInput">Пароль комнаты</label>
+      <input id="passInput" type="text" maxlength="20" placeholder="Например: 7788">
+    </div>
+    <div class="room-actions">
+      <button id="btnCreateRoom" class="btn-primary">Создать</button>
+      <button id="btnJoinRoom" class="btn-dark">Войти</button>
+    </div>
+    <div class="room-actions">
+      <button id="btnMuteMic" class="btn-light">Мик: ВКЛ</button>
+      <button id="btnLeaveRoom" class="btn-danger" disabled>Выйти</button>
+    </div>
+    <div class="participants-box" id="participantsBox">
+      <div style="color:#6b7280; font-size:0.8rem;">Комната не активна. Введи пароль и нажми «Создать» или «Войти».</div>
+    </div>
+  </aside>
+</div>
+
+<div id="audioContainer" style="display:none;"></div>
+
+<script>
+(() => {
+  const video = document.getElementById('videoEl');
+  const canvas = document.getElementById('arCanvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const statusBanner = document.getElementById('statusBanner');
+
+  const btnStartCam = document.getElementById('btnStartCam');
+  const btnMicOnly = document.getElementById('btnMicOnly');
+  const btnLockPos = document.getElementById('btnLockPos');
+  const btnPhoto = document.getElementById('btnPhoto');
+
+  const nickInput = document.getElementById('nickInput');
+  const passInput = document.getElementById('passInput');
+  const btnCreateRoom = document.getElementById('btnCreateRoom');
+  const btnJoinRoom = document.getElementById('btnJoinRoom');
+  const btnMuteMic = document.getElementById('btnMuteMic');
+  const btnLeaveRoom = document.getElementById('btnLeaveRoom');
+  const participantsBox = document.getElementById('participantsBox');
+  const audioContainer = document.getElementById('audioContainer');
+
+  let currentStream = null;
+  let audioStream = null;
+  let facingMode = 'user';
+  let currentBg = 'fire';
+  let lockCenterPosition = true;
+  let currentFace = 'skeleton';
+  let currentAnim = 'live';
+  let currentAcc = 'none';
+  let micMuted = false;
+  let isCameraActive = false;
+
+  let audioCtx = null, analyser = null, audioDataArray = null, voiceMouthOpen = 0;
+
+  const CENTER_X = 240, CENTER_Y = 276, BASE_W = 192, BASE_H = 212;
+  let trackedBox = { x: CENTER_X, y: CENTER_Y, w: BASE_W, h: BASE_H, tilt: 0, yaw: 0, mouthOpen: 0, mouthWide: 0.5, browRaise: 0, leftBlink: 0, rightBlink: 0, pupilX: 0, pupilY: 0 };
+  let smoothBox = { ...trackedBox };
+
+  // Лёгкие частицы огня без дорогих createRadialGradient на каждом кадре
+  const fireParticles = Array.from({ length: 28 }, () => ({
+    x: Math.random() * 480,
+    y: 360 + Math.random() * 300,
+    r: 14 + Math.random() * 24,
+    vy: 2.5 + Math.random() * 3.5,
+    vx: (Math.random() - 0.5) * 1.2,
+    life: Math.random(),
+    hue: Math.random() > 0.5 ? '#f97316' : '#ef4444'
+  }));
+  const reactionDrops = [];
+
+  function setStatus(text, isError = false) {
+    statusBanner.textContent = text;
+    statusBanner.className = isError ? 'status-banner error' : 'status-banner';
+  }
+
+  function bindChips(rowId, activeClass, setter) {
+    document.querySelectorAll(`#${rowId} .chip`).forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll(`#${rowId} .chip`).forEach(b => b.classList.remove(activeClass));
+        btn.classList.add(activeClass);
+        setter(btn);
+      });
+    });
+  }
+
+  bindChips('faceRow', 'active', b => { currentFace = b.dataset.face; });
+  bindChips('bgRow', 'bg-active', b => { currentBg = b.dataset.bg; });
+  bindChips('animRow', 'anim-active', b => { currentAnim = b.dataset.anim; });
+  bindChips('accRow', 'acc-active', b => { currentAcc = b.dataset.acc; });
+
+  btnLockPos.addEventListener('click', () => {
+    lockCenterPosition = !lockCenterPosition;
+    btnLockPos.textContent = lockCenterPosition ? 'Позиция: По центру' : 'Позиция: За лицом';
+  });
+
+  btnPhoto.addEventListener('click', () => {
+    const link = document.createElement('a');
+    link.download = `meme-skeleton-${Date.now()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  });
+
+  function setupAudioAnalyser(stream) {
+    if (!stream || stream.getAudioTracks().length === 0) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const source = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 128; // В 2 раза легче для CPU
+      analyser.smoothingTimeConstant = 0.5;
+      source.connect(analyser);
+      audioDataArray = new Uint8Array(analyser.frequencyBinCount);
+    } catch (e) {}
+  }
+
+  function updateVoiceLevel() {
+    if (!analyser || !audioDataArray || micMuted) {
+      voiceMouthOpen += (0 - voiceMouthOpen) * 0.3;
+      return;
+    }
+    analyser.getByteFrequencyData(audioDataArray);
+    let sum = 0;
+    const bins = Math.min(20, audioDataArray.length);
+    for (let i = 1; i < bins; i++) sum += audioDataArray[i];
+    const normalized = Math.max(0, Math.min(1, (sum / bins - 12) / 60));
+    voiceMouthOpen += (normalized - voiceMouthOpen) * 0.45;
+  }
+
+  // Оптимизированный MediaPipe FaceMesh с троттлингом (не чаще 20 раз/сек, чтобы телефон не грелся и не лагал)
+  let mpFaceMesh = null, mpBusy = false, lastMpTime = 0;
+  const MP_INTERVAL_MS = 48; // ~21 FPS для нейросети + 60 FPS плавная интерполяция рисунка
+
+  if (typeof FaceMesh !== 'undefined') {
+    try {
+      mpFaceMesh = new FaceMesh({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}` });
+      mpFaceMesh.setOptions({
+        maxNumFaces: 1,
+        refineLandmarks: true,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+      mpFaceMesh.onResults(res => {
+        mpBusy = false;
+        if (res.multiFaceLandmarks && res.multiFaceLandmarks.length > 0) {
+          const lm = res.multiFaceLandmarks[0];
+          const isMirror = (facingMode === 'user');
+          const pt = i => ({ x: (isMirror ? (1 - lm[i].x) : lm[i].x) * canvas.width, y: lm[i].y * canvas.height });
+
+          const nose = pt(1), forehead = pt(10), chin = pt(152), lCheek = pt(234), rCheek = pt(454);
+          const upDx = forehead.x - chin.x, upDy = forehead.y - chin.y;
+          const faceH = Math.hypot(upDx, upDy) || 1;
+          const faceW = Math.hypot(rCheek.x - lCheek.x, rCheek.y - lCheek.y) || 1;
+
+          const midCheekX = (lCheek.x + rCheek.x) * 0.5;
+          const yaw = Math.max(-1, Math.min(1, (nose.x - midCheekX) / (faceW * 0.32)));
+          const tilt = Math.max(-0.55, Math.min(0.55, Math.atan2(upDx, -upDy)));
+
+          const uLip = pt(13), lLip = pt(14), mL = pt(61), mR = pt(291);
+          const mouthOpen = Math.max(0, Math.min(1, (Math.hypot(lLip.x - uLip.x, lLip.y - uLip.y) / faceH - 0.015) / 0.14));
+          const mouthWide = Math.max(0, Math.min(1, (Math.hypot(mR.x - mL.x, mR.y - mL.y) / faceW - 0.34) / 0.18));
+
+          const lBrow = pt(105), rBrow = pt(334), lEyeT = pt(159), rEyeT = pt(386), lEyeB = pt(145), rEyeB = pt(374);
+          const browRatio = ((Math.hypot(lBrow.x - lEyeT.x, lBrow.y - lEyeT.y) + Math.hypot(rBrow.x - rEyeT.x, rBrow.y - rEyeT.y)) * 0.5) / faceH;
+          const browRaise = Math.max(-1, Math.min(1, (browRatio - 0.085) / 0.032));
+
+          const blinkL = Math.max(0, Math.min(1, 1 - (Math.hypot(lEyeB.x - lEyeT.x, lEyeB.y - lEyeT.y) / faceH - 0.012) / 0.032));
+          const blinkR = Math.max(0, Math.min(1, 1 - (Math.hypot(rEyeB.x - rEyeT.x, rEyeB.y - rEyeT.y) / faceH - 0.012) / 0.032));
+
+          let pX = 0, pY = 0;
+          if (lm.length >= 474) {
+            const lOut = pt(33), lIn = pt(133), lIris = pt(468);
+            const rIn = pt(362), rOut = pt(263), rIris = pt(473);
+            const nLX = (lIris.x - (lOut.x + lIn.x) * 0.5) / ((Math.abs(lIn.x - lOut.x) || 1) * 0.25);
+            const nRX = (rIris.x - (rOut.x + rIn.x) * 0.5) / ((Math.abs(rOut.x - rIn.x) || 1) * 0.25);
+            const nLY = (lIris.y - (lEyeT.y + lEyeB.y) * 0.5) / ((Math.abs(lEyeB.y - lEyeT.y) || 1) * 0.35);
+            const nRY = (rIris.y - (rEyeT.y + rEyeB.y) * 0.5) / ((Math.abs(rEyeB.y - rEyeT.y) || 1) * 0.35);
+            pX = Math.max(-1, Math.min(1, (nLX + nRX) * 0.5));
+            pY = Math.max(-1, Math.min(1, (nLY + nRY) * 0.5));
+          }
+
+          trackedBox.x = (forehead.x + chin.x) * 0.5;
+          trackedBox.y = (forehead.y + chin.y) * 0.5 - 24;
+          trackedBox.w = Math.max(120, faceW * 1.2);
+          trackedBox.h = Math.max(140, faceH * 1.18);
+          trackedBox.tilt = tilt;
+          trackedBox.yaw = yaw;
+          trackedBox.mouthOpen = mouthOpen;
+          trackedBox.mouthWide = mouthWide;
+          trackedBox.browRaise = browRaise;
+          trackedBox.leftBlink = isMirror ? blinkR : blinkL;
+          trackedBox.rightBlink = isMirror ? blinkL : blinkR;
+          trackedBox.pupilX = pX;
+          trackedBox.pupilY = pY;
+        }
+      });
+    } catch (e) { mpFaceMesh = null; }
+  }
+
+  async function startCameraAndMic() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('Открой файл по HTTPS-ссылке для работы камеры.', true);
+      return;
+    }
+    if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+
+    // Низкое разрешение камеры (320x240) + эхоподавление микрофона убирают лаги на телефоне!
+    const constraints = {
+      video: {
+        facingMode,
+        width: { ideal: 320, max: 480 },
+        height: { ideal: 240, max: 360 },
+        frameRate: { ideal: 24, max: 30 }
+      },
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true
+      }
+    };
+
+    try {
+      currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+      audioStream = new MediaStream(currentStream.getAudioTracks());
+      setupAudioAnalyser(audioStream);
+      video.srcObject = currentStream;
+      await video.play();
+      isCameraActive = true;
+      updateMicTrack();
+      setStatus('Камера и мик работают плавно (режим без лагов 320x240)!');
+    } catch (e) {
+      try {
+        currentStream = await navigator.mediaDevices.getUserMedia({ video: constraints.video, audio: false });
+        video.srcObject = currentStream;
+        await video.play();
+        isCameraActive = true;
+        setStatus('Камера работает (микрофон недоступен).');
+      } catch (e2) {
+        isCameraActive = false;
+        setStatus('Камера недоступна. Нажми «Только Мик» или «Реакция»!', true);
+      }
+    }
+  }
+
+  async function startMicOnly() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+    isCameraActive = false;
+    try {
+      currentStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      audioStream = currentStream;
+      setupAudioAnalyser(audioStream);
+      updateMicTrack();
+      setStatus('Режим без камеры: говори в микрофон — скелет открывает рот!');
+    } catch (e) {
+      setStatus('Ошибка доступа к микрофону.', true);
+    }
+  }
+
+  btnStartCam.addEventListener('click', startCameraAndMic);
+  btnMicOnly.addEventListener('click', startMicOnly);
+
+  function updateMicTrack() {
+    if (audioStream) audioStream.getAudioTracks().forEach(t => { t.enabled = !micMuted; });
+    btnMuteMic.textContent = micMuted ? 'Мик: ВЫКЛ' : 'Мик: ВКЛ';
+  }
+  btnMuteMic.addEventListener('click', () => { micMuted = !micMuted; updateMicTrack(); broadcastState(); });
+
+  // Быстрый огонь без тяжёлых градиентов на каждую частицу
+  function drawFireBackground(intensityBoost) {
+    ctx.fillStyle = '#050505';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = intensityBoost > 0 ? 'rgba(185, 28, 28, 0.42)' : 'rgba(153, 27, 27, 0.25)';
+    ctx.fillRect(0, canvas.height * 0.45, canvas.width, canvas.height * 0.55);
+
+    for (let i = 0; i < fireParticles.length; i++) {
+      const p = fireParticles[i];
+      p.y -= p.vy * (1 + intensityBoost);
+      p.x += p.vx;
+      p.life -= 0.018;
+      if (p.life <= 0 || p.y < 140) {
+        p.x = Math.random() * canvas.width;
+        p.y = canvas.height + 15;
+        p.life = 0.85 + Math.random() * 0.35;
+      }
+      ctx.globalAlpha = Math.max(0, p.life * 0.65);
+      ctx.fillStyle = p.life > 0.55 ? '#facc15' : p.hue;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * p.life * (1 + intensityBoost * 0.25), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawCharacterBody(cx, cy, w, h, isSkeleton) {
+    const neckY = cy + h * 0.44;
+    ctx.save();
+    ctx.translate(cx, neckY);
+
+    if (isSkeleton) {
+      ctx.fillStyle = '#e5e7eb';
+      ctx.strokeStyle = '#374151';
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(-11, 0, 22, 210);
+      ctx.strokeRect(-11, 0, 22, 210);
+
+      ctx.beginPath();
+      ctx.roundRect(-w * 0.68, 14, w * 1.36, 18, 9);
+      ctx.fill();
+      ctx.stroke();
+
+      for (let i = 0; i < 4; i++) {
+        const ry = 42 + i * 28;
+        const rw = w * (0.56 - i * 0.05);
+        ctx.beginPath();
+        ctx.roundRect(-rw, ry, rw * 0.88, 16, 8);
+        ctx.roundRect(rw * 0.12, ry, rw * 0.88, 16, 8);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.roundRect(-w * 0.72, 28, 19, 170, 9);
+      ctx.roundRect(w * 0.72 - 19, 28, 19, 170, 9);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      const torsoW = w * 1.18;
+      ctx.fillStyle = '#2563eb';
+      ctx.strokeStyle = '#1e3a8a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-torsoW / 2, 12, torsoW, 195, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#ca8a04';
+      ctx.beginPath();
+      ctx.roundRect(-torsoW / 2 - w * 0.34, 12, w * 0.31, 180, 12);
+      ctx.roundRect(torsoW / 2 + w * 0.03, 12, w * 0.31, 180, 12);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawAccessory(headW, headH, acc) {
+    if (acc === 'none') return;
+    if (acc === 'cap') {
+      ctx.fillStyle = '#dc2626'; ctx.strokeStyle = '#7f1d1d'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, -headH * 0.34, headW * 0.52, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#b91c1c';
+      ctx.beginPath(); ctx.ellipse(headW * 0.08, -headH * 0.34, headW * 0.56, headH * 0.08, 0.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (acc === 'crown') {
+      const cw = headW * 0.68, ch = headH * 0.25, topY = -headH * 0.51;
+      ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#92400e'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-cw / 2, topY); ctx.lineTo(-cw / 2, topY - ch); ctx.lineTo(-cw * 0.22, topY - ch * 0.45);
+      ctx.lineTo(0, topY - ch * 1.15); ctx.lineTo(cw * 0.22, topY - ch * 0.45); ctx.lineTo(cw / 2, topY - ch);
+      ctx.lineTo(cw / 2, topY); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (acc === 'glasses') {
+      const eyeY = -headH * 0.07, gw = headW * 0.33, gh = headH * 0.14;
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(-headW * 0.43, eyeY - gh * 0.45, headW * 0.86, gh * 0.25);
+      ctx.fillRect(-headW * 0.36, eyeY - gh * 0.3, gw, gh);
+      ctx.fillRect(headW * 0.36 - gw, eyeY - gh * 0.3, gw, gh);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-headW * 0.31, eyeY - gh * 0.12, gw * 0.22, gh * 0.22);
+      ctx.fillRect(headW * 0.1, eyeY - gh * 0.12, gw * 0.22, gh * 0.22);
+    } else if (acc === 'headphones') {
+      ctx.strokeStyle = '#1f2937'; ctx.lineWidth = Math.max(7, headW * 0.06);
+      ctx.beginPath(); ctx.arc(0, -headH * 0.05, headW * 0.56, Math.PI, 0); ctx.stroke();
+      ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#111827'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-headW * 0.62, -headH * 0.18, headW * 0.14, headH * 0.28, 10);
+      ctx.roundRect(headW * 0.48, -headH * 0.18, headW * 0.14, headH * 0.28, 10);
+      ctx.fill(); ctx.stroke();
+    } else if (acc === 'horns') {
+      ctx.fillStyle = '#991b1b'; ctx.strokeStyle = '#450a0a'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-headW * 0.32, -headH * 0.45); ctx.quadraticCurveTo(-headW * 0.55, -headH * 0.68, -headW * 0.25, -headH * 0.76); ctx.quadraticCurveTo(-headW * 0.32, -headH * 0.6, -headW * 0.16, -headH * 0.48); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(headW * 0.32, -headH * 0.45); ctx.quadraticCurveTo(headW * 0.55, -headH * 0.68, headW * 0.25, -headH * 0.76); ctx.quadraticCurveTo(headW * 0.32, -headH * 0.6, headW * 0.16, -headH * 0.48); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+
+  function drawMemeSkeletonHead(box, acc) {
+    const { x: cx, y: cy, w, h, tilt, yaw, mouthOpen, browRaise, pupilX, pupilY } = box;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tilt || 0);
+
+    const lookShiftX = (yaw || 0) * w * 0.14;
+    const jawDrop = mouthOpen * h * 0.22;
+    const skullW = w * 0.86;
+
+    ctx.fillStyle = '#f3f4f6';
+    ctx.strokeStyle = '#1f2937';
+    ctx.lineWidth = 3.5;
+
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.12, skullW * 0.48, Math.PI, 0);
+    ctx.lineTo(skullW * 0.48, h * 0.05);
+    ctx.lineTo(skullW * 0.34, h * 0.18);
+    ctx.lineTo(-skullW * 0.34, h * 0.18);
+    ctx.lineTo(-skullW * 0.48, h * 0.05);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(lookShiftX * 0.6, jawDrop);
+    ctx.fillStyle = '#e5e7eb';
+    ctx.beginPath();
+    ctx.roundRect(-skullW * 0.28, h * 0.14, skullW * 0.56, h * 0.22, [5, 5, 14, 14]);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    for (let i = -2; i <= 2; i++) {
+      ctx.fillRect(i * (skullW * 0.09) - 5.5, h * 0.12, 11, 11);
+      ctx.strokeRect(i * (skullW * 0.09) - 5.5, h * 0.12, 11, 11);
+    }
+    ctx.restore();
+
+    if (mouthOpen > 0.18) {
+      ctx.fillStyle = '#111827';
+      ctx.beginPath();
+      ctx.roundRect(-skullW * 0.25 + lookShiftX * 0.5, h * 0.14, skullW * 0.5, jawDrop + 10, 8);
+      ctx.fill();
+
+      if (mouthOpen > 0.38) {
+        const streamW = skullW * (0.28 + mouthOpen * 0.18);
+        ctx.fillStyle = '#84cc16';
+        ctx.beginPath();
+        ctx.moveTo(-streamW * 0.5 + lookShiftX * 0.5, h * 0.18);
+        ctx.lineTo(streamW * 0.5 + lookShiftX * 0.5, h * 0.18);
+        ctx.lineTo(streamW * 1.15 + lookShiftX * 0.8, canvas.height - cy + 30);
+        ctx.lineTo(-streamW * 1.15 + lookShiftX * 0.8, canvas.height - cy + 30);
+        ctx.closePath();
+        ctx.fill();
+
+        if (reactionDrops.length < 25 && Math.random() < 0.6) {
+          reactionDrops.push({
+            x: cx + lookShiftX + (Math.random() - 0.5) * streamW,
+            y: cy + h * 0.22 + Math.random() * 60,
+            vx: (Math.random() - 0.5) * 5,
+            vy: 4 + Math.random() * 5,
+            r: 4 + Math.random() * 6,
+            life: 1
+          });
+        }
+      }
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    for (let i = -2; i <= 2; i++) {
+      ctx.fillRect(lookShiftX + i * (skullW * 0.09) - 5.5, h * 0.13, 11, 12);
+      ctx.strokeRect(lookShiftX + i * (skullW * 0.09) - 5.5, h * 0.13, 11, 12);
+    }
+
+    const eyeY = -h * 0.08;
+    const eyeOffX = skullW * 0.21;
+    const eyeR = skullW * 0.13;
+
+    [-eyeOffX, eyeOffX].forEach(ox => {
+      const ex = ox + lookShiftX;
+      ctx.fillStyle = '#090d16';
+      ctx.beginPath();
+      ctx.arc(ex, eyeY, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+
+      const px = ex + pupilX * (eyeR * 0.42);
+      const py = eyeY + pupilY * (eyeR * 0.42);
+      ctx.fillStyle = mouthOpen > 0.38 ? '#a3e635' : '#ef4444';
+      ctx.beginPath();
+      ctx.arc(px, py, eyeR * 0.36, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    const browY = eyeY - eyeR * 1.05 - browRaise * 8;
+    ctx.strokeStyle = '#1f2937';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-eyeOffX - eyeR + lookShiftX, browY - 3);
+    ctx.lineTo(-eyeOffX + eyeR * 0.8 + lookShiftX, browY + 6);
+    ctx.moveTo(eyeOffX + eyeR + lookShiftX, browY - 3);
+    ctx.lineTo(eyeOffX - eyeR * 0.8 + lookShiftX, browY + 6);
+    ctx.stroke();
+
+    ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.moveTo(lookShiftX, h * 0.01);
+    ctx.lineTo(lookShiftX - 9, h * 0.09);
+    ctx.lineTo(lookShiftX + 9, h * 0.09);
+    ctx.closePath();
+    ctx.fill();
+
+    drawAccessory(skullW, h * 0.9, acc);
+    ctx.restore();
+  }
+
+  function drawRobloxHead(box, style, acc) {
+    const { x: cx, y: cy, w, h, tilt, mouthOpen, mouthWide, browRaise, leftBlink, rightBlink, pupilX, pupilY } = box;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tilt || 0);
+
+    const headW = w * 0.88, headH = h * 0.92, r = headW * 0.24;
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#ca8a04';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.roundRect(-headW / 2, -headH / 2, headW, headH, r);
+    ctx.fill();
+    ctx.stroke();
+
+    const eyeY = -headH * 0.07, eyeOffX = headW * 0.19;
+    const browShiftY = -browRaise * headH * 0.065, browAngle = -browRaise * 0.18;
+
+    ctx.strokeStyle = '#111827'; ctx.lineCap = 'round';
+    if (style === 'man' || style === 'chill' || Math.abs(browRaise) > 0.05) {
+      ctx.lineWidth = style === 'man' ? 5 : 3.5;
+      ctx.save(); ctx.translate(-eyeOffX, eyeY - headH * 0.125 + browShiftY); ctx.rotate(-browAngle);
+      ctx.beginPath(); ctx.moveTo(-headW * 0.085, 0); ctx.lineTo(headW * 0.085, headH * 0.01); ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.translate(eyeOffX, eyeY - headH * 0.125 + browShiftY); ctx.rotate(browAngle);
+      ctx.beginPath(); ctx.moveTo(-headW * 0.085, headH * 0.01); ctx.lineTo(headW * 0.085, 0); ctx.stroke(); ctx.restore();
+    }
+
+    const drawEye = (ex, blinkAmt, isMan) => {
+      const openness = Math.max(0.12, 1 - blinkAmt);
+      const rx = isMan ? headW * 0.076 : headW * 0.062;
+      const ry = (isMan ? headH * 0.062 : headH * 0.082) * openness;
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#111827'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.ellipse(ex, eyeY, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (openness > 0.28) {
+        ctx.save(); ctx.clip();
+        const px = ex + pupilX * rx * 0.45, py = eyeY + pupilY * ry * 0.42;
+        const pR = Math.min(rx, ry) * 0.72;
+        ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(px, py, pR, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(px - pR * 0.3, py - pR * 0.3, pR * 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    };
+    drawEye(-eyeOffX, leftBlink, style === 'man');
+    drawEye(eyeOffX, rightBlink, style === 'man');
+
+    const mouthY = headH * 0.17, mHalfW = headW * 0.21 * (0.82 + mouthWide * 0.42);
+    ctx.strokeStyle = '#111827';
+    if (mouthOpen > 0.13) {
+      const openH = headH * (0.04 + mouthOpen * 0.19);
+      ctx.fillStyle = '#450a0a'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-mHalfW, mouthY - openH * 0.15); ctx.quadraticCurveTo(0, mouthY - openH * 0.35, mHalfW, mouthY - openH * 0.15);
+      ctx.quadraticCurveTo(mHalfW * 0.85, mouthY + openH, 0, mouthY + openH); ctx.quadraticCurveTo(-mHalfW * 0.85, mouthY + openH, -mHalfW, mouthY - openH * 0.15);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      if (style === 'winning') {
+        ctx.fillStyle = '#ffffff';
+        ctx.moveTo(-mHalfW * 1.1, mouthY - 3); ctx.quadraticCurveTo(0, mouthY + 5, mHalfW * 1.1, mouthY - 3);
+        ctx.quadraticCurveTo(0, mouthY + 30, -mHalfW * 1.1, mouthY - 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.moveTo(-mHalfW, mouthY); ctx.quadraticCurveTo(0, mouthY + headH * 0.11, mHalfW, mouthY - 3); ctx.stroke();
+      }
+    }
+
+    drawAccessory(headW, headH, acc);
+    ctx.restore();
+  }
+
+  function renderLoop(now) {
+    const ms = now || performance.now();
+    const t = ms * 0.001;
+    updateVoiceLevel();
+
+    // Троттлинг MediaPipe: отправляем кадр не чаще чем раз в 48 мс, чтобы не вешать интерфейс
+    if (isCameraActive && video.readyState >= 2 && mpFaceMesh && !mpBusy && (ms - lastMpTime >= MP_INTERVAL_MS)) {
+      mpBusy = true;
+      lastMpTime = ms;
+      mpFaceMesh.send({ image: video }).catch(() => { mpBusy = false; });
+    }
+
+    const targetX = lockCenterPosition ? CENTER_X : trackedBox.x;
+    const targetY = lockCenterPosition ? CENTER_Y : trackedBox.y;
+    const targetW = lockCenterPosition ? BASE_W : trackedBox.w;
+    const targetH = lockCenterPosition ? BASE_H : trackedBox.h;
+
+    let targetMouthOpen = isCameraActive ? Math.max(trackedBox.mouthOpen, voiceMouthOpen * 0.9) : voiceMouthOpen;
+    let targetMouthWide = isCameraActive ? trackedBox.mouthWide : 0.5;
+    let targetBrowRaise = isCameraActive ? trackedBox.browRaise : voiceMouthOpen * 0.4;
+    let targetLeftBlink = isCameraActive ? trackedBox.leftBlink : 0;
+    let targetRightBlink = isCameraActive ? trackedBox.rightBlink : 0;
+    let targetTilt = isCameraActive ? trackedBox.tilt : 0;
+    let targetYaw = isCameraActive ? trackedBox.yaw : Math.sin(t * 1.4) * 0.25;
+    let targetPupilX = isCameraActive ? trackedBox.pupilX : Math.sin(t * 1.1) * 0.35;
+    let targetPupilY = isCameraActive ? trackedBox.pupilY : 0;
+
+    if (currentAnim === 'vomit') {
+      targetMouthOpen = 0.88;
+      targetBrowRaise = -0.7;
+      targetTilt = Math.sin(t * 14) * 0.06;
+    } else if (currentAnim === 'talk') {
+      targetMouthOpen = (Math.sin(t * 11) * 0.5 + 0.5) * 0.75;
+    } else if (currentAnim === 'shock') {
+      targetMouthOpen = 0.92; targetBrowRaise = 0.95;
+    } else if (currentAnim === 'vibing') {
+      targetTilt = Math.sin(t * 5.2) * 0.25;
+      targetYaw = Math.cos(t * 2.6) * 0.45;
+    }
+
+    smoothBox.x += (targetX - smoothBox.x) * 0.28;
+    smoothBox.y += (targetY - smoothBox.y) * 0.28;
+    smoothBox.w += (targetW - smoothBox.w) * 0.25;
+    smoothBox.h += (targetH - smoothBox.h) * 0.25;
+    smoothBox.tilt += (targetTilt - smoothBox.tilt) * 0.26;
+    smoothBox.yaw += (targetYaw - smoothBox.yaw) * 0.3;
+    smoothBox.mouthOpen += (targetMouthOpen - smoothBox.mouthOpen) * 0.48;
+    smoothBox.mouthWide += (targetMouthWide - smoothBox.mouthWide) * 0.38;
+    smoothBox.browRaise += (targetBrowRaise - smoothBox.browRaise) * 0.4;
+    smoothBox.leftBlink += (targetLeftBlink - smoothBox.leftBlink) * 0.48;
+    smoothBox.rightBlink += (targetRightBlink - smoothBox.rightBlink) * 0.48;
+    smoothBox.pupilX += (targetPupilX - smoothBox.pupilX) * 0.4;
+    smoothBox.pupilY += (targetPupilY - smoothBox.pupilY) * 0.4;
+
+    if (currentBg === 'fire') {
+      drawFireBackground(smoothBox.mouthOpen > 0.38 ? 0.5 : 0);
+    } else if (currentBg === 'white' || !isCameraActive || video.readyState < 2) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    } else {
+      ctx.save();
+      if (facingMode === 'user') { ctx.translate(canvas.width, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    }
+
+    drawCharacterBody(smoothBox.x, smoothBox.y, smoothBox.w, smoothBox.h, currentFace === 'skeleton');
+
+    if (currentFace === 'skeleton') {
+      drawMemeSkeletonHead(smoothBox, currentAcc);
+    } else {
+      drawRobloxHead(smoothBox, currentFace, currentAcc);
+    }
+
+    for (let i = reactionDrops.length - 1; i >= 0; i--) {
+      const d = reactionDrops[i];
+      d.x += d.vx; d.y += d.vy; d.life -= 0.035;
+      if (d.life <= 0) { reactionDrops.splice(i, 1); continue; }
+      ctx.globalAlpha = d.life;
+      ctx.fillStyle = '#84cc16';
+      ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    requestAnimationFrame(renderLoop);
+  }
+  renderLoop();
+
+  // Онлайн-комнаты PeerJS
+  let peer = null, isHost = false, roomPassword = '';
+  const connections = new Map(), participantMeta = new Map();
+
+  function renderParticipants() {
+    if (!roomPassword) {
+      participantsBox.innerHTML = '<div style="color:#6b7280; font-size:0.8rem;">Комната не активна. Введи пароль и нажми «Создать» или «Войти».</div>';
+      return;
+    }
+    const list = [{ nick: (nickInput.value || 'Я') + ' (Вы)', muted: micMuted }];
+    participantMeta.forEach(info => list.push({ nick: info.nick, muted: info.muted }));
+    let html = `<div style="font-size:0.78rem; font-weight:700; color:#2563eb; margin-bottom:6px;">Пароль: ${roomPassword} (${list.length}/10)</div>`;
+    list.forEach(p => {
+      html += `<div class="participant-item"><span><span class="mic-dot ${p.muted ? 'muted' : ''}"></span>${p.nick}</span><span style="font-size:0.74rem; color:#6b7280;">${p.muted ? 'Без звука' : 'В эфире'}</span></div>`;
+    });
+    participantsBox.innerHTML = html;
+  }
+
+  function broadcastState() {
+    connections.forEach(c => { if (c.open) c.send({ type: 'state', nick: nickInput.value || 'Игрок', muted: micMuted }); });
+    renderParticipants();
+  }
+
+  function attachRemoteAudio(id, stream) {
+    let el = document.getElementById('aud_' + id);
+    if (!el) { el = document.createElement('audio'); el.id = 'aud_' + id; el.autoplay = true; audioContainer.appendChild(el); }
+    el.srcObject = stream; el.play().catch(() => {});
+  }
+
+  function setupDataConn(conn) {
+    conn.on('open', () => {
+      if (isHost && connections.size >= 9) { conn.send({ type: 'full' }); setTimeout(() => conn.close(), 200); return; }
+      connections.set(conn.peer, conn);
+      participantMeta.set(conn.peer, { nick: 'Игрок', muted: false });
+      conn.send({ type: 'state', nick: nickInput.value || 'Игрок', muted: micMuted });
+      if (isHost) conn.send({ type: 'peers', list: Array.from(connections.keys()).filter(id => id !== conn.peer) });
+      renderParticipants();
+    });
+    conn.on('data', data => {
+      if (!data) return;
+      if (data.type === 'full') { alert('Комната заполнена (10/10)!'); leaveRoom(); }
+      else if (data.type === 'state') { participantMeta.set(conn.peer, { nick: data.nick, muted: data.muted }); renderParticipants(); }
+      else if (data.type === 'peers' && Array.isArray(data.list)) {
+        data.list.forEach(otherId => {
+          if (!connections.has(otherId) && peer) {
+            const c = peer.connect(otherId); setupDataConn(c);
+            if (audioStream) { const call = peer.call(otherId, audioStream); if (call) call.on('stream', s => attachRemoteAudio(otherId, s)); }
+          }
+        });
+      }
+    });
+    conn.on('close', () => {
+      connections.delete(conn.peer); participantMeta.delete(conn.peer);
+      const el = document.getElementById('aud_' + conn.peer); if (el) el.remove();
+      renderParticipants();
+    });
+  }
+
+  function startRoom(createAsHost) {
+    const pass = passInput.value.trim();
+    if (!pass) { alert('Введи пароль комнаты!'); return; }
+    if (typeof Peer === 'undefined') { alert('Нет интернета для онлайн-комнат.'); return; }
+    leaveRoom();
+    isHost = createAsHost; roomPassword = pass;
+    const hostPeerId = 'rbx-ar-room-' + pass.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    peer = isHost ? new Peer(hostPeerId) : new Peer();
+    peer.on('open', () => {
+      btnLeaveRoom.disabled = false; btnCreateRoom.disabled = true; btnJoinRoom.disabled = true; passInput.disabled = true;
+      renderParticipants();
+      if (!isHost) {
+        const conn = peer.connect(hostPeerId); setupDataConn(conn);
+        if (audioStream) { const call = peer.call(hostPeerId, audioStream); if (call) call.on('stream', s => attachRemoteAudio(hostPeerId, s)); }
+      }
+    });
+    peer.on('connection', setupDataConn);
+    peer.on('call', call => { call.answer(audioStream || undefined); call.on('stream', s => attachRemoteAudio(call.peer, s)); });
+    peer.on('error', err => { setStatus('Ошибка сети: ' + err.type, true); leaveRoom(); });
+  }
+
+  function leaveRoom() {
+    connections.forEach(c => c.close()); connections.clear(); participantMeta.clear(); audioContainer.innerHTML = '';
+    if (peer) { peer.destroy(); peer = null; }
+    roomPassword = ''; btnLeaveRoom.disabled = true; btnCreateRoom.disabled = false; btnJoinRoom.disabled = false; passInput.disabled = false;
+    renderParticipants();
+  }
+
+  btnCreateRoom.addEventListener('click', () => startRoom(true));
+  btnJoinRoom.addEventListener('click', () => startRoom(false));
+  btnLeaveRoom.addEventListener('click', leaveRoom);
+})();
+</script>
+</body>
+</html>
